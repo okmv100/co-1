@@ -9,7 +9,7 @@ workflows:
         - $CM_BUILD_DIR/sdk_cache
     environment:
       vars:
-        APP_ZIP_URL: "https://github.com/un112200/app-ver/releases/download/v1.0.1/H5156DB44.zip"
+        APP_ZIP_URL: "https://github.com/un112200/app-ver/releases/download/v1.0.1/H5156DB44.1.zip"
         SDK_ZIP_URL: "https://github.com/okmv200/sdk-ios/releases/download/v1.0.0/sdk.ios.5.39.2026120809.zip"
       xcode: latest
       cocoapods: default
