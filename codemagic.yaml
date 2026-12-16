@@ -3,44 +3,88 @@ workflows:
     name: Build Unsigned iOS IPA
     max_build_duration: 60
     instance_type: mac_mini_m2
+    cache:
+      cache_paths:
+        - ~/Library/Caches/CocoaPods
+        - $CM_BUILD_DIR/sdk_cache
     environment:
       vars:
-        ZIP_URL: "https://github.com/okmv200/app-ios/releases/download/v1.0.0/ios-full.zip"
+        SDK_ZIP_URL: "https://github.com/okmv200/sdk-ios/releases/download/v1.0.0/sdk.ios.5.39.2026120809.zip"
       xcode: latest
       cocoapods: default
+    inputs:
+      app_zip_url:
+        description: "项目资源包 ZIP 下载直链（例如 H5156DB44.zip）"
+        required: true
     scripts:
-      - name: 1. 下载并解压离线 SDK 工程
+      - name: 1. 准备或复用缓存的离线 SDK 工程
         script: |
-          mkdir -p "$CM_BUILD_DIR/work"
-          cd "$CM_BUILD_DIR/work"
-          echo "正在下载: $ZIP_URL"
-          curl -fSL "$ZIP_URL" -o ios-full.zip
-          unzip -q ios-full.zip -x "*.md" "*.xls" "*.xlsx" "*.txt"
-          rm -f ios-full.zip
-          ls -la
+          mkdir -p "$CM_BUILD_DIR/sdk_cache"
+          PROJ_PATH=$(find "$CM_BUILD_DIR/sdk_cache" -maxdepth 5 -name "HBuilder-Hello.xcodeproj" ! -path "*/Pods/*" | head -n 1 || true)
 
-      - name: 2. 定位工程并安装 Pod 依赖
-        script: |
-          cd "$CM_BUILD_DIR/work"
-          PROJ_PATH=$(find . -maxdepth 4 -name "HBuilder-Hello.xcodeproj" ! -path "*/Pods/*" | head -n 1)
           if [ -z "$PROJ_PATH" ]; then
-            echo "❌ 未找到 HBuilder-Hello.xcodeproj"
-            exit 1
+            echo "缓存中未找到工程，正在下载并解压 SDK..."
+            curl -fSL "$SDK_ZIP_URL" -o "$CM_BUILD_DIR/sdk_pkg.zip"
+            unzip -q "$CM_BUILD_DIR/sdk_pkg.zip" -x "*.md" "*.xls" "*.xlsx" "*.txt" -d "$CM_BUILD_DIR/sdk_cache"
+            rm -f "$CM_BUILD_DIR/sdk_pkg.zip"
+
+            PROJ_PATH=$(find "$CM_BUILD_DIR/sdk_cache" -maxdepth 5 -name "HBuilder-Hello.xcodeproj" ! -path "*/Pods/*" | head -n 1)
+            if [ -z "$PROJ_PATH" ]; then
+              echo "❌ 未在 SDK 缓存中找到 HBuilder-Hello.xcodeproj"
+              exit 1
+            fi
+
+            SDK_ROOT=$(cd "$(dirname "$PROJ_PATH")" && pwd)
+            echo "SDK_ROOT=$SDK_ROOT" >> "$CM_ENV"
+
+            cd "$SDK_ROOT"
+            if [ -f "Podfile" ]; then
+              echo "首次准备 SDK 底座，执行 pod install..."
+              pod install --no-repo-update || pod install
+            fi
+          else
+            SDK_ROOT=$(cd "$(dirname "$PROJ_PATH")" && pwd)
+            echo "SDK_ROOT=$SDK_ROOT" >> "$CM_ENV"
+            echo "✅ 命中 SDK 缓存目录: $SDK_ROOT"
+
+            if [ -f "$SDK_ROOT/Podfile" ] && [ ! -d "$SDK_ROOT/Pods" ]; then
+              echo "检测到缺少 Pods 目录，补装依赖..."
+              (cd "$SDK_ROOT" && (pod install --no-repo-update || pod install))
+            fi
           fi
 
-          APP_DIR=$(cd "$(dirname "$PROJ_PATH")" && pwd)
-          echo "工程目录: $APP_DIR"
-          echo "APP_DIR=$APP_DIR" >> "$CM_ENV"
-
-          cd "$APP_DIR"
-          if [ -f "Podfile" ]; then
-            echo "检测到 Podfile，执行 pod install..."
-            pod install --no-repo-update || pod install
-          fi
-
-      - name: 3. 编译无签名 App
+      - name: 2. 覆盖自定义配置文件（Info.plist / control.xml 等）
         script: |
-          cd "$APP_DIR"
+          if [ -d "$CM_BUILD_DIR/overrides" ]; then
+            echo "检测到 overrides 目录，正在覆盖工程文件..."
+            cp -Rf "$CM_BUILD_DIR/overrides/." "$SDK_ROOT/"
+            echo "✅ 已完成配置文件覆盖"
+          else
+            echo "未检测到 overrides 目录，跳过文件覆盖"
+          fi
+
+      - name: 3. 清空 apps 目录并放入新资源包
+        script: |
+          TARGET_APPS_DIR="$SDK_ROOT/HBuilder-Hello/Pandora/apps"
+
+          mkdir -p "$TARGET_APPS_DIR"
+          rm -rf "$TARGET_APPS_DIR"/* "$TARGET_APPS_DIR"/.[!.]* "$TARGET_APPS_DIR"/..?* 2>/dev/null || true
+
+          rm -rf "$CM_BUILD_DIR/app_pkg_tmp"
+          mkdir -p "$CM_BUILD_DIR/app_pkg_tmp/extracted"
+
+          echo "正在下载项目资源包: ${app_zip_url}"
+          curl -fSL "${app_zip_url}" -o "$CM_BUILD_DIR/app_pkg_tmp/app_res.zip"
+          unzip -q "$CM_BUILD_DIR/app_pkg_tmp/app_res.zip" -d "$CM_BUILD_DIR/app_pkg_tmp/extracted"
+          rm -rf "$CM_BUILD_DIR/app_pkg_tmp/extracted/__MACOSX"
+
+          cp -R "$CM_BUILD_DIR/app_pkg_tmp/extracted"/* "$TARGET_APPS_DIR/"
+          echo "✅ 已清空旧内容并写入新的 apps 目录:"
+          ls -la "$TARGET_APPS_DIR"
+
+      - name: 4. 编译无签名 App
+        script: |
+          cd "$SDK_ROOT"
           WORKSPACE=$(find . -maxdepth 1 -name "*.xcworkspace" | head -n 1)
 
           if [ -n "$WORKSPACE" ]; then
@@ -53,6 +97,7 @@ workflows:
 
           echo "使用 Scheme: $SCHEME"
 
+          rm -rf "$CM_BUILD_DIR/build_output"
           "${BUILD_CMD[@]}" \
             -scheme "$SCHEME" \
             -configuration Release \
@@ -64,7 +109,7 @@ workflows:
             ENABLE_USER_SCRIPT_SANDBOXING=NO \
             clean build
 
-      - name: 4. 封装未签名 IPA
+      - name: 5. 封装未签名 IPA
         script: |
           APP_PATH=$(find "$CM_BUILD_DIR/build_output/Build/Products/Release-iphoneos" -name "*.app" | head -n 1)
           if [ -z "$APP_PATH" ]; then
@@ -72,11 +117,11 @@ workflows:
             exit 1
           fi
 
-          mkdir -p "$CM_BUILD_DIR/ipa_pkg/Payload"
+          rm -rf "$CM_BUILD_DIR/ipa_pkg" "$CM_BUILD_DIR/artifacts"
+          mkdir -p "$CM_BUILD_DIR/ipa_pkg/Payload" "$CM_BUILD_DIR/artifacts"
           cp -R "$APP_PATH" "$CM_BUILD_DIR/ipa_pkg/Payload/"
-          mkdir -p "$CM_BUILD_DIR/artifacts"
           (cd "$CM_BUILD_DIR/ipa_pkg" && zip -qry "$CM_BUILD_DIR/artifacts/unsigned-app.ipa" Payload)
-          echo "✅ 成功生成 unsigned-app.ipa"
+          echo "✅ 已生成 unsigned-app.ipa"
 
     artifacts:
-      - artifacts/unsigned-app.ipa
+      - artifacts/*.ipa
