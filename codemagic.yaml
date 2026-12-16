@@ -76,12 +76,11 @@ workflows:
 
       - name: 3. 清理多余目录并直接修改 Info.plist 与 control.xml
         script: |
-          if [ -z "${SDK_ROOT:-}" ] || [ ! -d "$SDK_ROOT" ]; then
+          if [ -z "${SDK_ROOT:-}" ] \vert{}\vert{} [ ! -d "$SDK_ROOT" ]; then
             echo "❌ SDK_ROOT 无效: ${SDK_ROOT:-未设置}"
             exit 1
           fi
 
-          # 清理历史错位产生的第三层 HBuilder-Hello 目录
           rm -rf "$SDK_ROOT/HBuilder-Hello/HBuilder-Hello"
 
           PLIST_PATH="$SDK_ROOT/HBuilder-Hello/HBuilder-Hello/HBuilder-Hello-Info.plist"
@@ -90,20 +89,20 @@ workflows:
           if [ -f "$PLIST_PATH" ]; then
             echo "正在修改 Info.plist: $PLIST_PATH"
             python3 - "$PLIST_PATH" "$DCLOUD_APPKEY" "$DISPLAY_NAME" <<'PY'
-import plistlib, sys
+          import plistlib, sys
 
-plist_path, appkey, display_name = sys.argv[1], sys.argv[2], sys.argv[3]
-with open(plist_path, "rb") as f:
-    data = plistlib.load(f)
+          plist_path, appkey, display_name = sys.argv[1], sys.argv[2], sys.argv[3]
+          with open(plist_path, "rb") as f:
+              data = plistlib.load(f)
 
-data["dcloud_appkey"] = appkey
-data["CFBundleDisplayName"] = display_name
+          data["dcloud_appkey"] = appkey
+          data["CFBundleDisplayName"] = display_name
 
-with open(plist_path, "wb") as f:
-    plistlib.dump(data, f, sort_keys=False)
+          with open(plist_path, "wb") as f:
+              plistlib.dump(data, f, sort_keys=False)
 
-print(f"✅ Info.plist 已更新: dcloud_appkey={data.get('dcloud_appkey')}, CFBundleDisplayName={data.get('CFBundleDisplayName')}")
-PY
+          print(f"✅ Info.plist 已更新: dcloud_appkey={data.get('dcloud_appkey')}, CFBundleDisplayName={data.get('CFBundleDisplayName')}")
+          PY
           else
             echo "❌ 未找到 Info.plist: $PLIST_PATH"
             exit 1
@@ -112,24 +111,24 @@ PY
           if [ -f "$CONTROL_XML_PATH" ]; then
             echo "正在修改 control.xml: $CONTROL_XML_PATH"
             python3 - "$CONTROL_XML_PATH" "$APP_ID" "$APP_VER" <<'PY'
-import sys, xml.etree.ElementTree as ET
+          import sys, xml.etree.ElementTree as ET
 
-xml_path, app_id, app_ver = sys.argv[1], sys.argv[2], sys.argv[3]
-tree = ET.parse(xml_path)
-root = tree.getroot()
-updated = 0
+          xml_path, app_id, app_ver = sys.argv[1], sys.argv[2], sys.argv[3]
+          tree = ET.parse(xml_path)
+          root = tree.getroot()
+          updated = 0
 
-for app_elem in root.findall(".//app"):
-    app_elem.set("appid", app_id)
-    app_elem.set("appver", app_ver)
-    updated += 1
+          for app_elem in root.findall(".//app"):
+              app_elem.set("appid", app_id)
+              app_elem.set("appver", app_ver)
+              updated += 1
 
-if updated == 0:
-    raise RuntimeError("control.xml 中未找到 <app> 节点")
+          if updated == 0:
+              raise RuntimeError("control.xml 中未找到 <app> 节点")
 
-tree.write(xml_path, encoding="utf-8", xml_declaration=True)
-print(f"✅ control.xml 已更新 ({updated} 个 <app> 节点): appid={app_id}, appver={app_ver}")
-PY
+          tree.write(xml_path, encoding="utf-8", xml_declaration=True)
+          print(f"✅ control.xml 已更新 ({updated} 个 <app> 节点): appid={app_id}, appver={app_ver}")
+          PY
           else
             echo "❌ 未找到 control.xml: $CONTROL_XML_PATH"
             exit 1
@@ -184,8 +183,3 @@ PY
           rm -rf "$CM_BUILD_DIR/ipa_pkg" "$CM_BUILD_DIR/artifacts"
           mkdir -p "$CM_BUILD_DIR/ipa_pkg/Payload" "$CM_BUILD_DIR/artifacts"
           cp -R "$APP_PATH" "$CM_BUILD_DIR/ipa_pkg/Payload/"
-          (cd "$CM_BUILD_DIR/ipa_pkg" && zip -qry "$CM_BUILD_DIR/artifacts/unsigned-app.ipa" Payload)
-          echo "✅ 已生成 unsigned-app.ipa"
-
-    artifacts:
-      - artifacts/*.ipa
