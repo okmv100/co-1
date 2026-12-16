@@ -213,40 +213,46 @@ workflows:
           echo "✅ 已清空旧内容并写入新的 apps 目录 ($TARGET_APPS_DIR):"
           ls -la "$TARGET_APPS_DIR"
 
-      - name: 5. Archive 并使用 -exportArchive 导出 IPA
+      - name: 5. 编译无签名 App
         script: |
           cd "$SDK_ROOT"
           WORKSPACE=$(find . -maxdepth 1 -name "*.xcworkspace" | head -n 1)
 
           if [[ -n "$WORKSPACE" ]]; then
-            ARCHIVE_CMD=(xcodebuild -workspace "$WORKSPACE")
+            BUILD_CMD=(xcodebuild -workspace "$WORKSPACE")
             SCHEME=$(xcodebuild -list -workspace "$WORKSPACE" | awk '/Schemes:/{getline; print $1; exit}')
           else
-            ARCHIVE_CMD=(xcodebuild -project "HBuilder-Hello.xcodeproj")
+            BUILD_CMD=(xcodebuild -project "HBuilder-Hello.xcodeproj")
             SCHEME=$(xcodebuild -list -project "HBuilder-Hello.xcodeproj" | awk '/Schemes:/{getline; print $1; exit}')
           fi
 
-          ARCHIVE_PATH="$CM_BUILD_DIR/build_output/HBuilder-Hello.xcarchive"
-          EXPORT_DIR="$CM_BUILD_DIR/artifacts"
+          echo "使用 Scheme: $SCHEME"
 
-          rm -rf "$CM_BUILD_DIR/build_output" "$EXPORT_DIR"
-          mkdir -p "$EXPORT_DIR"
-
-          "${ARCHIVE_CMD[@]}" \
+          rm -rf "$CM_BUILD_DIR/build_output"
+          "${BUILD_CMD[@]}" \
             -scheme "$SCHEME" \
             -configuration Release \
             -sdk iphoneos \
-            -archivePath "$ARCHIVE_PATH" \
+            -derivedDataPath "$CM_BUILD_DIR/build_output" \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO \
             ENABLE_USER_SCRIPT_SANDBOXING=NO \
-            archive
+            clean build
 
-          xcodebuild -exportArchive \
-            -archivePath "$ARCHIVE_PATH" \
-            -exportPath "$EXPORT_DIR" \
-            -exportOptionsPlist "$EXPORT_PLIST_PATH"
+      - name: 6. 封装未签名 IPA
+        script: |
+          APP_PATH=$(find "$CM_BUILD_DIR/build_output/Build/Products/Release-iphoneos" -name "*.app" | head -n 1)
+          if [[ -z "$APP_PATH" ]]; then
+            echo "❌ 未找到编译生成的 .app"
+            exit 1
+          fi
 
-          echo "✅ 导出完成，产物目录文件:"
-          ls -la "$EXPORT_DIR"
+          rm -rf "$CM_BUILD_DIR/ipa_pkg" "$CM_BUILD_DIR/artifacts"
+          mkdir -p "$CM_BUILD_DIR/ipa_pkg/Payload" "$CM_BUILD_DIR/artifacts"
+          cp -R "$APP_PATH" "$CM_BUILD_DIR/ipa_pkg/Payload/"
+          (cd "$CM_BUILD_DIR/ipa_pkg" && zip -qry "$CM_BUILD_DIR/artifacts/unsigned-app.ipa" Payload)
+          echo "✅ 已生成 unsigned-app.ipa"
 
     artifacts:
       - artifacts/*.ipa
