@@ -15,7 +15,6 @@ workflows:
     inputs:
       app_zip_url:
         description: "项目资源包 ZIP 下载直链（例如 H5156DB44.zip）"
-        required: true
     scripts:
       - name: 1. 准备或复用缓存的离线 SDK 工程
         script: |
@@ -72,6 +71,11 @@ workflows:
 
           rm -rf "$CM_BUILD_DIR/app_pkg_tmp"
           mkdir -p "$CM_BUILD_DIR/app_pkg_tmp/extracted"
+
+          if [ -z "${app_zip_url}" ]; then
+            echo "❌ 未填写 app_zip_url，请在启动构建时输入资源包 ZIP 下载直链"
+            exit 1
+          fi
 
           echo "正在下载项目资源包: ${app_zip_url}"
           curl -fSL "${app_zip_url}" -o "$CM_BUILD_DIR/app_pkg_tmp/app_res.zip"
