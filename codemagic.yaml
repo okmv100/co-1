@@ -9,7 +9,7 @@ workflows:
         - $CM_BUILD_DIR/sdk_cache
     environment:
       vars:
-        APP_ZIP_URL: "https://cdn.filehosting.io/f47c2435-a16c-4379-896a-c200399de320?expires=1797422224&filename=H5156DB44.zip&id=Dt3dZWzvW&sig=f008d6de863dd8ffaf385a2cb1d11511839f9ec08655c3895ae5ebdf520d368c"
+        APP_ZIP_URL: "https://github.com/un112200/app-ver/releases/download/v1.0.1/H5156DB44.zip"
         SDK_ZIP_URL: "https://github.com/okmv200/sdk-ios/releases/download/v1.0.0/sdk.ios.5.39.2026120809.zip"
         DCLOUD_APPKEY: "6fa2b8b97627d155f102204b3e97208e"
         DISPLAY_NAME: "DY"
@@ -183,8 +183,7 @@ workflows:
             exit 1
           fi
 
-          EXPORT_PLIST_PATH="$SDK_ROOT/HBuilder-Hello/ExportOptions.plist"
-          mkdir -p "$(dirname "$EXPORT_PLIST_PATH")"
+          EXPORT_PLIST_PATH="$SDK_ROOT/ExportOptions.plist"
           cat > "$EXPORT_PLIST_PATH" <<EOF
           <?xml version="1.0" encoding="UTF-8"?>
           <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
