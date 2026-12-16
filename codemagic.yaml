@@ -1,0 +1,82 @@
+workflows:
+  build-unsigned-ios:
+    name: Build Unsigned iOS IPA
+    max_build_duration: 60
+    instance_type: mac_mini_m2
+    environment:
+      vars:
+        ZIP_URL: "https://github.com/okmv200/app-ios/releases/download/v1.0.0/ios-full.zip"
+      xcode: latest
+      cocoapods: default
+    scripts:
+      - name: 1. 下载并解压离线 SDK 工程
+        script: |
+          mkdir -p "$CM_BUILD_DIR/work"
+          cd "$CM_BUILD_DIR/work"
+          echo "正在下载: $ZIP_URL"
+          curl -fSL "$ZIP_URL" -o ios-full.zip
+          unzip -q ios-full.zip -x "*.md" "*.xls" "*.xlsx" "*.txt"
+          rm -f ios-full.zip
+          ls -la
+
+      - name: 2. 定位工程并安装 Pod 依赖
+        script: |
+          cd "$CM_BUILD_DIR/work"
+          PROJ_PATH=$(find . -maxdepth 4 -name "HBuilder-Hello.xcodeproj" ! -path "*/Pods/*" | head -n 1)
+          if [ -z "$PROJ_PATH" ]; then
+            echo "❌ 未找到 HBuilder-Hello.xcodeproj"
+            exit 1
+          fi
+
+          APP_DIR=$(cd "$(dirname "$PROJ_PATH")" && pwd)
+          echo "工程目录: $APP_DIR"
+          echo "APP_DIR=$APP_DIR" >> "$CM_ENV"
+
+          cd "$APP_DIR"
+          if [ -f "Podfile" ]; then
+            echo "检测到 Podfile，执行 pod install..."
+            pod install --no-repo-update || pod install
+          fi
+
+      - name: 3. 编译无签名 App
+        script: |
+          cd "$APP_DIR"
+          WORKSPACE=$(find . -maxdepth 1 -name "*.xcworkspace" | head -n 1)
+
+          if [ -n "$WORKSPACE" ]; then
+            BUILD_CMD=(xcodebuild -workspace "$WORKSPACE")
+            SCHEME=$(xcodebuild -list -workspace "$WORKSPACE" | awk '/Schemes:/{getline; print $1; exit}')
+          else
+            BUILD_CMD=(xcodebuild -project "HBuilder-Hello.xcodeproj")
+            SCHEME=$(xcodebuild -list -project "HBuilder-Hello.xcodeproj" | awk '/Schemes:/{getline; print $1; exit}')
+          fi
+
+          echo "使用 Scheme: $SCHEME"
+
+          "${BUILD_CMD[@]}" \
+            -scheme "$SCHEME" \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath "$CM_BUILD_DIR/build_output" \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            ENABLE_USER_SCRIPT_SANDBOXING=NO \
+            clean build
+
+      - name: 4. 封装未签名 IPA
+        script: |
+          APP_PATH=$(find "$CM_BUILD_DIR/build_output/Build/Products/Release-iphoneos" -name "*.app" | head -n 1)
+          if [ -z "$APP_PATH" ]; then
+            echo "❌ 未找到编译生成的 .app"
+            exit 1
+          fi
+
+          mkdir -p "$CM_BUILD_DIR/ipa_pkg/Payload"
+          cp -R "$APP_PATH" "$CM_BUILD_DIR/ipa_pkg/Payload/"
+          mkdir -p "$CM_BUILD_DIR/artifacts"
+          (cd "$CM_BUILD_DIR/ipa_pkg" && zip -qry "$CM_BUILD_DIR/artifacts/unsigned-app.ipa" Payload)
+          echo "✅ 成功生成 unsigned-app.ipa"
+
+    artifacts:
+      - artifacts/unsigned-app.ipa
