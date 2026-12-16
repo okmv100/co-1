@@ -9,7 +9,7 @@ workflows:
         - $CM_BUILD_DIR/sdk_cache
     environment:
       vars:
-        APP_ZIP_URL: "https://cdn.filehosting.io/b412cef0-79df-4a53-94e3-a70cad55246e?expires=1797421189&filename=H5D70F942.zip&id=PwWJ4rcUA&sig=70acbdf4039c18aeb3c2373d10f2d6ee7a83617418fb2d22abfe37f945b8a88c"
+        APP_ZIP_URL: "https://cdn.filehosting.io/f47c2435-a16c-4379-896a-c200399de320?expires=1797422224&filename=H5156DB44.zip&id=Dt3dZWzvW&sig=f008d6de863dd8ffaf385a2cb1d11511839f9ec08655c3895ae5ebdf520d368c"
         SDK_ZIP_URL: "https://github.com/okmv200/sdk-ios/releases/download/v1.0.0/sdk.ios.5.39.2026120809.zip"
         DCLOUD_APPKEY: "6fa2b8b97627d155f102204b3e97208e"
         DISPLAY_NAME: "DY"
