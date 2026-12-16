@@ -15,6 +15,8 @@ workflows:
         DISPLAY_NAME: "DY"
         APP_ID: "H5156DB44"
         APP_VER: "1.0.0"
+        BUNDLE_ID: "app.badger212.aries5602"
+        MARKETING_VER: "1.0.0"
       xcode: latest
       cocoapods: default
     inputs:
@@ -76,7 +78,7 @@ workflows:
             fi
           fi
 
-      - name: 3. 直接修改 Info.plist 与 control.xml
+      - name: 3. 直接修改 Info.plist、control.xml 与 project.pbxproj
         script: |
           SDK_ROOT=$(printf "%s\n" "${SDK_ROOT:-}" | head -n 1 | xargs)
           if [[ -z "$SDK_ROOT" || ! -d "$SDK_ROOT" ]]; then
@@ -87,12 +89,16 @@ workflows:
           echo "当前 SDK_ROOT: $SDK_ROOT"
           PLIST_PATH="$SDK_ROOT/HBuilder-Hello/HBuilder-Hello-Info.plist"
           CONTROL_XML_PATH="$SDK_ROOT/HBuilder-Hello/control.xml"
+          PBXPROJ_PATH="$SDK_ROOT/HBuilder-Hello.xcodeproj/project.pbxproj"
 
           if [[ ! -f "$PLIST_PATH" ]]; then
             PLIST_PATH=$(find "$SDK_ROOT" -maxdepth 3 -name "HBuilder-Hello-Info.plist" ! -path "*/Pods/*" | head -n 1 || true)
           fi
           if [[ ! -f "$CONTROL_XML_PATH" ]]; then
             CONTROL_XML_PATH=$(find "$SDK_ROOT" -maxdepth 3 -name "control.xml" ! -path "*/Pods/*" | head -n 1 || true)
+          fi
+          if [[ ! -f "$PBXPROJ_PATH" ]]; then
+            PBXPROJ_PATH=$(find "$SDK_ROOT" -maxdepth 3 -path "*HBuilder-Hello.xcodeproj/project.pbxproj" ! -path "*/Pods/*" | head -n 1 || true)
           fi
 
           if [[ -n "$PLIST_PATH" && -f "$PLIST_PATH" ]]; then
@@ -141,6 +147,46 @@ workflows:
           PY
           else
             echo "❌ 未找到 control.xml: $CONTROL_XML_PATH"
+            exit 1
+          fi
+
+          if [[ -n "$PBXPROJ_PATH" && -f "$PBXPROJ_PATH" ]]; then
+            echo "正在修改 project.pbxproj: $PBXPROJ_PATH"
+            python3 - "$PBXPROJ_PATH" "$BUNDLE_ID" "$MARKETING_VER" <<'PY'
+          import re, sys
+
+          pbx_path, bundle_id, marketing_ver = sys.argv[1], sys.argv[2], sys.argv[3]
+          with open(pbx_path, "r", encoding="utf-8") as f:
+              content = f.read()
+
+          new_content, bundle_count = re.subn(
+              r'(^\s*PRODUCT_BUNDLE_IDENTIFIER\s*=\s*)[^;]+(;)',
+              rf'\g<1>{bundle_id}\2',
+              content,
+              flags=re.MULTILINE,
+          )
+          new_content, version_count = re.subn(
+              r'(^\s*MARKETING_VERSION\s*=\s*)[^;]+(;)',
+              rf'\g<1>{marketing_ver}\2',
+              new_content,
+              flags=re.MULTILINE,
+          )
+
+          if bundle_count == 0 or version_count == 0:
+              raise RuntimeError(
+                  f"project.pbxproj 字段匹配异常: PRODUCT_BUNDLE_IDENTIFIER={bundle_count}, MARKETING_VERSION={version_count}"
+              )
+
+          with open(pbx_path, "w", encoding="utf-8") as f:
+              f.write(new_content)
+
+          print(
+              f"✅ project.pbxproj 已更新: PRODUCT_BUNDLE_IDENTIFIER ({bundle_count} 处) -> {bundle_id}, "
+              f"MARKETING_VERSION ({version_count} 处) -> {marketing_ver}"
+          )
+          PY
+          else
+            echo "❌ 未找到 project.pbxproj: $PBXPROJ_PATH"
             exit 1
           fi
 
