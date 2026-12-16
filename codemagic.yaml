@@ -9,14 +9,13 @@ workflows:
         - $CM_BUILD_DIR/sdk_cache
     environment:
       vars:
-        APP_ZIP_URL: "https://github.com/un112200/app-ver/releases/download/v1.0.1/H5156DB44.1.zip"
+        APP_ZIP_URL: "https://github.com/un112200/app-ver/releases/download/v1.0.1/H5156DB44.2.zip"
         SDK_ZIP_URL: "https://github.com/okmv200/sdk-ios/releases/download/v1.0.0/sdk.ios.5.39.2026120809.zip"
         DCLOUD_APPKEY: "6fa2b8b97627d155f102204b3e97208e"
         DISPLAY_NAME: "DY"
         APP_ID: "H5156DB44"
         APP_VER: "1.0.0"
         BUNDLE_ID: "app.badger212.aries5602"
-        MARKETING_VER: "1.0.0"
       xcode: latest
       cocoapods: default
     inputs:
@@ -152,7 +151,7 @@ workflows:
 
           if [[ -n "$PBXPROJ_PATH" && -f "$PBXPROJ_PATH" ]]; then
             echo "正在修改 project.pbxproj: $PBXPROJ_PATH"
-            python3 - "$PBXPROJ_PATH" "$BUNDLE_ID" "$MARKETING_VER" <<'PY'
+            python3 - "$PBXPROJ_PATH" "$BUNDLE_ID" "$APP_VER" <<'PY'
           import re, sys
 
           pbx_path, bundle_id, marketing_ver = sys.argv[1], sys.argv[2], sys.argv[3]
